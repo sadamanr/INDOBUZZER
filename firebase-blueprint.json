@@ -1,0 +1,417 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna panel SMM yang terautentikasi via Google Auth.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID pemilik profil."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nama tampilan pengguna."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_.\\-]+$",
+          "description": "Username unik opsional untuk login username & password."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Alamat email terverifikasi milik pengguna."
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "URL foto profil."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "user"],
+          "description": "Role akses pengguna: admin atau user."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"],
+          "description": "Status akun pengguna: active atau suspended."
+        },
+        "balance": {
+          "type": "number",
+          "description": "Saldo internal pengguna dalam IDR."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan dokumen (server timestamp)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir (server timestamp)."
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "role", "status", "balance", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Daftar lookup otoritas admin untuk pemeriksaan RBAC di Firestore Rules.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID milik admin."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Email akun admin."
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID admin yang memberikan hak akses."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu penetapan admin (server timestamp)."
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "SmmOrder": {
+      "title": "SmmOrder",
+      "description": "Rekam pesanan SMM yang dibuat atau diimpor dari BuzzerPanel API v2.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID pemilik order."
+        },
+        "orderId": {
+          "type": "number",
+          "description": "ID order dari respon BuzzerPanel action=add."
+        },
+        "serviceId": {
+          "type": "number",
+          "description": "ID layanan dari action=services (0 jika diimpor manual)."
+        },
+        "serviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Nama layanan."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150,
+          "description": "Kategori layanan."
+        },
+        "serviceType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Tipe layanan (Default, Custom Comments, Poll, dll)."
+        },
+        "link": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Link atau username target."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Jumlah pesanan."
+        },
+        "rate": {
+          "type": "number",
+          "description": "Harga per 1.000 dalam IDR."
+        },
+        "charge": {
+          "type": "number",
+          "description": "Total biaya dalam IDR."
+        },
+        "startCount": {
+          "type": "number",
+          "description": "Jumlah awal target dari action=status."
+        },
+        "remains": {
+          "type": "number",
+          "description": "Sisa jumlah belum terkirim."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Processing", "In progress", "Completed", "Partial", "Canceled", "Unknown"],
+          "description": "Status order BuzzerPanel."
+        },
+        "canRefill": {
+          "type": "boolean",
+          "description": "Apakah layanan mendukung refill."
+        },
+        "refillDays": {
+          "type": "number",
+          "description": "Durasi garansi refill dalam hari."
+        },
+        "canCancel": {
+          "type": "boolean",
+          "description": "Apakah layanan mendukung pembatalan."
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Kunci idempotency opsional untuk mencegah order ganda."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu dibuat (server timestamp)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu sinkronisasi status terakhir (server timestamp)."
+        }
+      },
+      "required": [
+        "userId",
+        "orderId",
+        "serviceId",
+        "serviceName",
+        "category",
+        "serviceType",
+        "link",
+        "quantity",
+        "rate",
+        "charge",
+        "startCount",
+        "remains",
+        "status",
+        "canRefill",
+        "refillDays",
+        "canCancel",
+        "idempotencyKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SmmRefill": {
+      "title": "SmmRefill",
+      "description": "Rekam permintaan refill order dari BuzzerPanel action=refill.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID pemilik permintaan refill."
+        },
+        "refillId": {
+          "type": "number",
+          "description": "ID refill dari action=refill."
+        },
+        "orderId": {
+          "type": "number",
+          "description": "ID order terkait."
+        },
+        "serviceName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Nama layanan terkait."
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Status refill dari action=refill_status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pengajuan refill (server timestamp)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan status refill (server timestamp)."
+        }
+      },
+      "required": ["userId", "refillId", "orderId", "serviceName", "status", "createdAt", "updatedAt"]
+    },
+    "FavoriteService": {
+      "title": "FavoriteService",
+      "description": "Layanan favorit yang disimpan operator panel.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID pemilik."
+        },
+        "serviceId": {
+          "type": "number",
+          "description": "ID layanan BuzzerPanel."
+        },
+        "serviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Nama layanan."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 150,
+          "description": "Kategori layanan."
+        },
+        "rate": {
+          "type": "number",
+          "description": "Harga per 1.000 saat disimpan."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu disimpan (server timestamp)."
+        }
+      },
+      "required": ["userId", "serviceId", "serviceName", "category", "rate", "createdAt"]
+    },
+    "SmmDeposit": {
+      "title": "SmmDeposit",
+      "description": "Catatan pengajuan deposit saldo panel SMM.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "depositId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "method": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "bonus": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Success", "Canceled"] },
+        "note": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "depositId", "method", "amount", "bonus", "status", "note", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Tiket bantuan dan komplain order milik pengguna.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "orderIdRef": { "type": "string", "minLength": 0, "maxLength": 100 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Open", "Answered", "Closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "ticketId", "subject", "category", "orderIdRef", "message", "status", "createdAt", "updatedAt"]
+    },
+    "LoginLog": {
+      "title": "LoginLog",
+      "description": "Riwayat sesi login pengguna terautentikasi.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "userAgent": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "userAgent", "provider", "createdAt"]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Reservasi username unik untuk login berbasis username dan password.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_.\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Reservasi keunikan username pengguna."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil privat dan data role/saldo pengguna terautentikasi."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Daftar UID dengan hak akses role admin."
+    },
+    "/users/{userId}/orders/{orderDocId}": {
+      "schema": { "$ref": "#/entities/SmmOrder" },
+      "description": "Riwayat order BuzzerPanel milik pengguna."
+    },
+    "/users/{userId}/refills/{refillDocId}": {
+      "schema": { "$ref": "#/entities/SmmRefill" },
+      "description": "Riwayat permintaan refill BuzzerPanel milik pengguna."
+    },
+    "/users/{userId}/favorites/{favoriteDocId}": {
+      "schema": { "$ref": "#/entities/FavoriteService" },
+      "description": "Layanan favorit milik pengguna."
+    },
+    "/users/{userId}/deposits/{depositDocId}": {
+      "schema": { "$ref": "#/entities/SmmDeposit" },
+      "description": "Riwayat deposit saldo pengguna."
+    },
+    "/users/{userId}/tickets/{ticketDocId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Tiket bantuan dan komplain pengguna."
+    },
+    "/users/{userId}/loginLogs/{logDocId}": {
+      "schema": { "$ref": "#/entities/LoginLog" },
+      "description": "Log aktivitas login akun pengguna."
+    }
+  }
+}

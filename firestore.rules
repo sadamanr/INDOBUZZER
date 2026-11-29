@@ -1,0 +1,406 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Global Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && (
+        request.auth.token.email_verified == true
+        || request.auth.token.firebase.sign_in_provider == 'password'
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsernameKey(username) {
+      return username is string
+        && username.size() >= 3
+        && username.size() <= 32
+        && username.matches('^[a-z0-9_.\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'sadamanr@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidUserRole(role) {
+      return role in ['admin', 'user'];
+    }
+
+    function isValidUserAccountStatus(status) {
+      return status in ['active', 'suspended'];
+    }
+
+    function isValidOrderStatus(status) {
+      return status in ['Pending', 'Processing', 'In progress', 'Completed', 'Partial', 'Canceled', 'Unknown'];
+    }
+
+    function isTerminalOrderStatus(status) {
+      return status in ['Completed', 'Partial', 'Canceled'];
+    }
+
+    // Entity Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'role', 'status', 'balance', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'role', 'status', 'balance', 'username', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && (!('username' in data) || isValidUsernameKey(data.username))
+        && data.role is string && isValidUserRole(data.role)
+        && data.status is string && isValidUserAccountStatus(data.status)
+        && data.balance is number && data.balance >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameReservation(data, username) {
+      return data.keys().hasAll(['uid', 'username', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'username', 'createdAt'])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.username is string && data.username == username && isValidUsernameKey(data.username)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.grantedBy is string && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSmmOrder(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'orderId', 'serviceId', 'serviceName', 'category', 'serviceType',
+          'link', 'quantity', 'rate', 'charge', 'startCount', 'remains', 'status',
+          'canRefill', 'refillDays', 'canCancel', 'idempotencyKey', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'orderId', 'serviceId', 'serviceName', 'category', 'serviceType',
+          'link', 'quantity', 'rate', 'charge', 'startCount', 'remains', 'status',
+          'canRefill', 'refillDays', 'canCancel', 'idempotencyKey', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.orderId is number && data.orderId > 0
+        && data.serviceId is number && data.serviceId >= 0
+        && data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 300
+        && data.category is string && data.category.size() <= 150
+        && data.serviceType is string && data.serviceType.size() >= 1 && data.serviceType.size() <= 80
+        && data.link is string && data.link.size() >= 1 && data.link.size() <= 500
+        && data.quantity is number && data.quantity >= 1
+        && data.rate is number && data.rate >= 0
+        && data.charge is number && data.charge >= 0
+        && data.startCount is number && data.startCount >= 0
+        && data.remains is number && data.remains >= 0
+        && data.status is string && isValidOrderStatus(data.status)
+        && data.canRefill is bool
+        && data.refillDays is number && data.refillDays >= 0
+        && data.canCancel is bool
+        && data.idempotencyKey is string && data.idempotencyKey.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSmmRefill(data, userId) {
+      return data.keys().hasAll(['userId', 'refillId', 'orderId', 'serviceName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'refillId', 'orderId', 'serviceName', 'status', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.refillId is number && data.refillId > 0
+        && data.orderId is number && data.orderId > 0
+        && data.serviceName is string && data.serviceName.size() <= 300
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavoriteService(data, userId) {
+      return data.keys().hasAll(['userId', 'serviceId', 'serviceName', 'category', 'rate', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'serviceId', 'serviceName', 'category', 'rate', 'createdAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.serviceId is number && data.serviceId > 0
+        && data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 300
+        && data.category is string && data.category.size() <= 150
+        && data.rate is number && data.rate >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDepositStatus(status) {
+      return status in ['Pending', 'Success', 'Canceled'];
+    }
+
+    function isValidSmmDeposit(data, userId) {
+      return data.keys().hasAll(['userId', 'depositId', 'method', 'amount', 'bonus', 'status', 'note', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'depositId', 'method', 'amount', 'bonus', 'status', 'note', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.depositId is string && data.depositId.size() >= 1 && data.depositId.size() <= 64
+        && data.method is string && data.method.size() >= 1 && data.method.size() <= 80
+        && data.amount is number && data.amount >= 1000
+        && data.bonus is number && data.bonus >= 0
+        && data.status is string && isValidDepositStatus(data.status)
+        && data.note is string && data.note.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTicketStatus(status) {
+      return status in ['Open', 'Answered', 'Closed'];
+    }
+
+    function isValidSupportTicket(data, userId) {
+      return data.keys().hasAll(['userId', 'ticketId', 'subject', 'category', 'orderIdRef', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'ticketId', 'subject', 'category', 'orderIdRef', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.ticketId is string && data.ticketId.size() >= 1 && data.ticketId.size() <= 64
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 200
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.orderIdRef is string && data.orderIdRef.size() <= 100
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
+        && data.status is string && isValidTicketStatus(data.status)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLoginLog(data, userId) {
+      return data.keys().hasAll(['userId', 'email', 'userAgent', 'provider', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'email', 'userAgent', 'provider', 'createdAt'])
+        && data.userId is string && data.userId == userId && isValidId(data.userId)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.userAgent is string && data.userAgent.size() >= 1 && data.userAgent.size() <= 300
+        && data.provider is string && data.provider.size() >= 1 && data.provider.size() <= 60
+        && data.createdAt is timestamp;
+    }
+
+    // Username Reservation Collection (Unique username registry, no list enumeration)
+    match /usernames/{username} {
+      allow get: if isSignedIn() && isValidUsernameKey(username);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidUsernameKey(username)
+        && isValidUsernameReservation(incoming(), username)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidUsernameKey(username) && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    // Trusted Admin Authority Lookup Collection
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId)
+        && isAdmin()
+        && isValidAdminRecord(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // Users Collection (Owner access + Admin RBAC management)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(userId)
+            && incoming().role == (isBootstrapAdmin() ? 'admin' : 'user')
+            && incoming().status == 'active'
+            && incoming().balance == 0
+          )
+          || isAdmin()
+        );
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && (userId != request.auth.uid || (incoming().role == 'admin' && incoming().status == 'active'))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'username', 'role', 'status', 'balance', 'updatedAt'])
+          )
+          || (
+            isOwner(userId)
+            && 'role' in existing()
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().balance == existing().balance
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'username', 'updatedAt'])
+          )
+          || (
+            isOwner(userId)
+            && !('role' in existing())
+            && incoming().role == (isBootstrapAdmin() ? 'admin' : 'user')
+            && incoming().status == 'active'
+            && incoming().balance == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'username', 'role', 'status', 'balance', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      // Saved SMM Orders Subcollection
+      match /orders/{orderDocId} {
+        allow get: if isValidId(userId) && isValidId(orderDocId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(orderDocId)
+          && isValidSmmOrder(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(orderDocId)
+          && isValidSmmOrder(incoming(), userId)
+          && userExists(userId)
+          && !isTerminalOrderStatus(existing().status)
+          && incoming().userId == existing().userId
+          && incoming().orderId == existing().orderId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'charge', 'startCount', 'remains', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(orderDocId) && isOwner(userId);
+      }
+
+      // Saved SMM Refills Subcollection
+      match /refills/{refillDocId} {
+        allow get: if isValidId(userId) && isValidId(refillDocId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(refillDocId)
+          && isValidSmmRefill(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(refillDocId)
+          && isValidSmmRefill(incoming(), userId)
+          && userExists(userId)
+          && existing().status != 'Completed'
+          && incoming().userId == existing().userId
+          && incoming().refillId == existing().refillId
+          && incoming().orderId == existing().orderId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(refillDocId) && isOwner(userId);
+      }
+
+      // Favorite Services Subcollection
+      match /favorites/{favoriteDocId} {
+        allow get: if isValidId(userId) && isValidId(favoriteDocId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(favoriteDocId)
+          && isValidFavoriteService(incoming(), userId)
+          && incoming().createdAt == request.time
+          && userExists(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(favoriteDocId) && isOwner(userId);
+      }
+
+      // Deposit History Subcollection
+      match /deposits/{depositDocId} {
+        allow get: if isValidId(userId) && isValidId(depositDocId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(depositDocId)
+          && isValidSmmDeposit(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(depositDocId)
+          && isValidSmmDeposit(incoming(), userId)
+          && userExists(userId)
+          && existing().status == 'Pending'
+          && incoming().userId == existing().userId
+          && incoming().depositId == existing().depositId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(depositDocId) && isOwner(userId);
+      }
+
+      // Support Tickets Subcollection
+      match /tickets/{ticketDocId} {
+        allow get: if isValidId(userId) && isValidId(ticketDocId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(ticketDocId)
+          && isValidSupportTicket(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(ticketDocId)
+          && isValidSupportTicket(incoming(), userId)
+          && userExists(userId)
+          && existing().status != 'Closed'
+          && incoming().userId == existing().userId
+          && incoming().ticketId == existing().ticketId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(ticketDocId) && isOwner(userId);
+      }
+
+      // Login Audit Logs Subcollection
+      match /loginLogs/{logDocId} {
+        allow get: if isValidId(userId) && isValidId(logDocId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logDocId)
+          && isValidLoginLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && userExists(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(logDocId) && isOwner(userId);
+      }
+    }
+  }
+}

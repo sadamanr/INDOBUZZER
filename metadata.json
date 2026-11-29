@@ -1,0 +1,6 @@
+{
+  "name": "BuzzerPanel SMM Console",
+  "description": "Web application SMM Panel terintegrasi BuzzerPanel API v2 untuk pemesanan layanan media sosial, katalog layanan, pemantauan status batch, refill, cancel, dan dokumentasi API interaktif.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
